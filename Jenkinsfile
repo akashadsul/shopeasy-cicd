@@ -28,10 +28,21 @@ pipeline {
                         -p 127.0.0.1:8002:8000 \
                         "shopeasy:ci-$BUILD_NUMBER")
 
-                    trap 'docker stop "$container_id" >/dev/null; docker rm "$container_id" >/dev/null' EXIT
+                    trap 'docker rm -f "$container_id" >/dev/null' EXIT
 
-                    curl -fsS --retry 5 --retry-connrefused \
-                        --max-time 2 http://127.0.0.1:8002/health >/dev/null
+                    attempt=1
+                    until curl -fsS --max-time 2 http://127.0.0.1:8002/health >/dev/null
+                    do
+                        if [ "$attempt" -ge 10 ]; then
+                            echo "FAIL: ShopEasy did not become ready after 10 attempts."
+                            docker logs "$container_id" || true
+                            exit 1
+                        fi
+
+                        echo "Waiting for ShopEasy (attempt $attempt of 10)..."
+                        sleep 1
+                        attempt=$((attempt + 1))
+                    done
 
                     bash scripts/smoke-test.sh http://127.0.0.1:8002
                 '''
