@@ -48,5 +48,32 @@ pipeline {
                 '''
             }
         }
+
+        stage('Publish image') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-shopeasy',
+                    usernameVariable: 'DOCKERHUB_USER',
+                    passwordVariable: 'DOCKERHUB_TOKEN'
+                )]) {
+                    sh '''
+                        set +x
+
+                        DOCKER_CONFIG="$(mktemp -d)"
+                        export DOCKER_CONFIG
+                        trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+
+                        local_image="shopeasy:ci-$BUILD_NUMBER"
+                        remote_image="docker.io/$DOCKERHUB_USER/shopeasy-cicd:ci-$BUILD_NUMBER"
+
+                        printf '%s\\n' "$DOCKERHUB_TOKEN" |
+                            docker login --username "$DOCKERHUB_USER" --password-stdin
+
+                        docker tag "$local_image" "$remote_image"
+                        docker push "$remote_image"
+                    '''
+                }
+            }
+        }
     }
 }
